@@ -19,56 +19,13 @@
 #include "imu_driver.h"
 #include "joystick_driver.h"
 #include "motor.h"
+#include "esp_task_wdt.h"
 #include <math.h>
 
 static const char *TAG = "PID";
 
 /** @brief Length-1 queue holding the newest output; written with xQueueOverwrite(). */
 static QueueHandle_t output_mailbox;
-
-static float clamp(float value, float limit)
-{
-    return fminf(fmaxf(value, -limit), limit);
-}
-
-void pid_init(pid_controller_t *pid, float kp, float ki, float kd,
-              float integral_limit, float output_limit)
-{
-    pid->kp = kp;
-    pid->ki = ki;
-    pid->kd = kd;
-    pid->integral_limit = integral_limit;
-    pid->output_limit = output_limit;
-    pid->integral = 0.0f;
-}
-
-void pid_reset(pid_controller_t *pid)
-{
-    pid->integral = 0.0f;
-}
-
-float pid_update(pid_controller_t *pid, float setpoint, float measurement,
-                 float measurement_rate, float dt_seconds)
-{
-    float error = setpoint - measurement;
-    float p_term = pid->kp * error;
-    float d_term = -pid->kd * measurement_rate;
-    float i_term = pid->ki * pid->integral;
-
-    // Only integrate while the output has headroom; otherwise the integrator
-    // winds up and overshoots once the error finally reverses.
-    float unsaturated = p_term + i_term + d_term;
-    if (unsaturated < pid->output_limit && unsaturated > -pid->output_limit) {
-        pid->integral += error * dt_seconds;
-        if (pid->ki > 0.0f) {
-            float integral_max = pid->integral_limit / pid->ki;
-            pid->integral = clamp(pid->integral, integral_max);
-        }
-        i_term = pid->ki * pid->integral;
-    }
-
-    return clamp(p_term + i_term + d_term, pid->output_limit);
-}
 
 bool pid_task_init(void)
 {
@@ -99,8 +56,14 @@ void pid_task(void *pvParameters)
     joystick_data_t stick = {0};
     int64_t previous_sample_us = 0;
     uint32_t sample_count = 0;
+    float max_dt_seconds = 0.0f;
+
+    // A hung PID task would leave the motor at its last speed; the task watchdog
+    // (1 s, panic -> reset, see sdkconfig) reboots the chip, which comes up disarmed.
+    ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
 
     for (;;) {
+        esp_task_wdt_reset();
         // imu_task gives a notification after each published sample (100 Hz);
         // 50 ms without one means the IMU has stopped delivering.
         bool notified = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(50)) > 0;
@@ -143,11 +106,13 @@ void pid_task(void *pvParameters)
         output.active = true;
         xQueueOverwrite(output_mailbox, &output);
 
+        max_dt_seconds = fmaxf(max_dt_seconds, dt_seconds);
         if (++sample_count >= 100) {
-            ESP_LOGI(TAG, "set R%+.1f P%+.1f -> out R%+.1f P%+.1f Y%+.1f motor %+.0f",
-                     output.roll_setpoint_deg, output.pitch_setpoint_deg,
-                     output.roll, output.pitch, output.yaw, output.motor);
+            ESP_LOGI(TAG, "set R%+.1f P%+.1f -> out R%+.1f P%+.1f Y%+.1f motor %+.0f, max dt %.1f ms",
+                     output.roll_setpoint_deg, output.pitch_setpoint_deg, output.roll,
+                     output.pitch, output.yaw, output.motor, max_dt_seconds * 1000.0f);
             sample_count = 0;
+            max_dt_seconds = 0.0f;
         }
     }
 }

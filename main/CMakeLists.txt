@@ -6,5 +6,6 @@ idf_component_register(SRCS "main.c"
                             "display.c"
                             "pid.c"
                             "motor.c"
+                            "flight_math.c"
                         INCLUDE_DIRS "."
                         )

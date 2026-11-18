@@ -99,6 +99,10 @@ with schemdraw.Drawing(file='flight_controller.svg', show=False) as d:
     net_in(d, (mx, my), 'MOT_A')
     d.add(elm.Motor().down().at((mx, my)).label('M\nDC brushed', loc='bottom', ofst=0.4))
     d.add(elm.Dot(open=True).label('MOT_B', 'bottom', fontsize=10))
+    # 10k pull-down: EN floats while the ESP32 resets (e.g. watchdog), which could spin the motor
+    net_in(d, (lx - 8, ly - 8.6), 'M_EN')
+    d.add(elm.Resistor().down().at((lx - 8, ly - 8.6)).label('10 k\npull-down', loc='bottom'))
+    d.add(elm.Ground())
     # 100 nF decoupling on the driver supply
     net_in(d, (lx - 4, ly - 8.6), '+5V')
     d.add(elm.Capacitor().down().at((lx - 4, ly - 8.6)).label('100 nF\ndecoupling', loc='bottom'))

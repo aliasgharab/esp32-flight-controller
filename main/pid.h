@@ -14,31 +14,23 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "flight_math.h"
 
 /**
  * @brief Stabilization limits and starting gains
  *
  * Output units are percent of motor authority (-100..100). The gains are
- * untuned starting points: tune on hardware (Milestone 9), P first, then D, then I.
+ * tuned in simulation (tests/test_flight_math.c, nominal test-arm model: ~5%
+ * overshoot, <2 s settle). Re-check on the real rig: P first, then D, then I.
  */
 #define PID_MAX_ANGLE_DEG 30.0f      ///< Full stick deflection commands this roll/pitch angle
 #define PID_OUTPUT_LIMIT 100.0f      ///< Clamp on each axis output, percent
 #define PID_INTEGRAL_LIMIT 20.0f     ///< Clamp on the I-term contribution, percent
-#define PID_ANGLE_KP 2.0f            ///< Percent per degree of angle error
-#define PID_ANGLE_KI 0.5f            ///< Percent per degree-second of accumulated error
-#define PID_ANGLE_KD 0.3f            ///< Percent per deg/s of angular rate
+#define PID_ANGLE_KP 4.0f            ///< Percent per degree of angle error
+#define PID_ANGLE_KI 0.1f            ///< Percent per degree-second of accumulated error
+#define PID_ANGLE_KD 1.25f           ///< Percent per deg/s of angular rate
 #define PID_YAW_RATE_KP 0.5f         ///< Percent per deg/s of yaw-rate error
 #define PID_YAW_RATE_KI 0.1f         ///< Percent per degree of accumulated yaw-rate error
-
-/** @brief State and gains for one PID axis. */
-typedef struct {
-    float kp;              ///< Proportional gain
-    float ki;              ///< Integral gain
-    float kd;              ///< Derivative gain, applied to the measured rate
-    float integral_limit;  ///< Absolute clamp on ki * integral
-    float output_limit;    ///< Absolute clamp on the total output
-    float integral;        ///< Accumulated error * seconds
-} pid_controller_t;
 
 /** @brief Latest controller result published by pid_task. */
 typedef struct {
@@ -51,33 +43,6 @@ typedef struct {
     bool active;               ///< True only while armed with fresh IMU data
     int64_t timestamp_us;      ///< esp_timer_get_time() when the output was computed
 } pid_output_t;
-
-/**
- * @brief Set gains and limits and clear the integrator
- * @param[out] pid  Controller to initialize
- */
-void pid_init(pid_controller_t *pid, float kp, float ki, float kd,
-              float integral_limit, float output_limit);
-
-/** @brief Clear the integrator, e.g. on disarm, so stale error is not replayed. */
-void pid_reset(pid_controller_t *pid);
-
-/**
- * @brief Run one controller step
- *
- * The D term uses the measured rate (from the gyro) instead of differentiating
- * the error, so a sudden setpoint change does not cause a derivative spike.
- * The integrator stops accumulating while the output is saturated (anti-windup).
- *
- * @param[in,out] pid  Controller state
- * @param[in] setpoint  Desired value
- * @param[in] measurement  Measured value, same units as setpoint
- * @param[in] measurement_rate  Rate of change of the measurement per second
- * @param[in] dt_seconds  Time since the previous step; must be > 0
- * @return Clamped controller output
- */
-float pid_update(pid_controller_t *pid, float setpoint, float measurement,
-                 float measurement_rate, float dt_seconds);
 
 /**
  * @brief Create the output mailbox; call once before starting pid_task

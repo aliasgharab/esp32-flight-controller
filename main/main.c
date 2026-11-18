@@ -68,11 +68,21 @@ void app_main(void)
     }
 
     // Register the PID task before imu_task starts so no sample goes unannounced.
-    imu_set_notify_task(create_task(pid_task, "pid_task", 3072, 4));
-    create_task(imu_task, "imu_task", 3072, 3);
-    create_task(button_task, "button_task", 2048, 2);
-    create_task(joystick_task, "joystick_task", 2048, 1);
+    TaskHandle_t tasks[5] = {create_task(pid_task, "pid_task", 3072, 4)};
+    imu_set_notify_task(tasks[0]);
+    tasks[1] = create_task(imu_task, "imu_task", 3072, 3);
+    tasks[2] = create_task(button_task, "button_task", 2048, 2);
+    tasks[3] = create_task(joystick_task, "joystick_task", 2048, 1);
     if (display_err == ESP_OK) {
-        create_task(display_task, "display_task", 4096, 1);
+        tasks[4] = create_task(display_task, "display_task", 4096, 1);
+    }
+
+    // Stack sizes were guesses: report the unused headroom once everything has run.
+    vTaskDelay(pdMS_TO_TICKS(10000));
+    for (size_t i = 0; i < sizeof(tasks) / sizeof(tasks[0]); i++) {
+        if (tasks[i] != NULL) {
+            ESP_LOGI(TAG, "%-13s stack headroom %u bytes", pcTaskGetName(tasks[i]),
+                     (unsigned)uxTaskGetStackHighWaterMark(tasks[i]));
+        }
     }
 }

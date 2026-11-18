@@ -13,6 +13,7 @@
 #define IMU_DRIVER_H
 
 #include "esp_err.h"
+#include "flight_math.h"
 #include "freertos/FreeRTOS.h" // IWYU pragma: keep
 #include "freertos/task.h"
 #include <stdbool.h>
@@ -47,26 +48,6 @@
 #define MPU6050_ACCEL_LSB_PER_G     16384.0f
 #define MPU6050_GYRO_LSB_PER_DEGSEC 131.0f
 
-/**
- * @brief Scaled accelerometer + gyroscope reading
- */
-typedef struct {
-    float accel_x;  ///< X acceleration, g
-    float accel_y;  ///< Y acceleration, g
-    float accel_z;  ///< Z acceleration, g
-    float gyro_x;   ///< X angular rate, deg/s
-    float gyro_y;   ///< Y angular rate, deg/s
-    float gyro_z;   ///< Z angular rate, deg/s
-} imu_data_t;
-
-/** @brief Complementary-filter attitude estimate in degrees. */
-typedef struct {
-    float pitch_deg;   ///< Fused pitch estimate
-    float roll_deg;    ///< Fused roll estimate
-    float yaw_deg;     ///< Relative gyro-integrated yaw in (-180, 180]; drifts over time
-    bool initialized;  ///< True after the first accelerometer-based initialization
-} imu_attitude_t;
-
 /** @brief Latest IMU sample published by imu_task for other tasks to read. */
 typedef struct {
     imu_data_t data;          ///< Scaled sensor reading
@@ -84,31 +65,6 @@ typedef struct {
  * @return ESP_OK on success, or an error if the device doesn't ack / mismatches
  */
 esp_err_t imu_init(void);
-
-/**
- * @brief Read one coherent accel + gyro sample and convert to scaled units
- *
- * Reads the 14-byte accel/temperature/gyro register block in one transaction
- * while holding the shared I2C bus mutex.
- *
- * @param[out] data  Populated with scaled accel (g) and gyro (deg/s) values
- * @return ESP_OK on success
- */
-esp_err_t imu_read(imu_data_t *data);
-
-/**
- * @brief Fuse accelerometer tilt with gyro rates using a complementary filter
- *
- * Yaw is integrated from the Z gyro only and will drift over time; an absolute
- * heading requires a magnetometer. The expected sensor orientation is X forward,
- * Y right, and Z up.
- *
- * @param[in] data  Scaled acceleration and angular-rate sample
- * @param[in] dt_seconds  Time since the previous update
- * @param[in,out] attitude  Filter state and resulting pitch/roll/yaw estimate
- * @return ESP_OK on success, or ESP_ERR_INVALID_ARG for invalid input
- */
-esp_err_t imu_update_attitude(const imu_data_t *data, float dt_seconds, imu_attitude_t *attitude);
 
 /**
  * @brief Copy the most recent sample published by imu_task
@@ -133,6 +89,8 @@ void imu_set_notify_task(TaskHandle_t task);
 /**
  * @brief FreeRTOS task that samples the IMU at 100 Hz, publishes each sample,
  *        notifies the registered task, and logs attitude at 1 Hz
+ *
+ * Spends its first second measuring gyro bias: the board must be still at boot.
  *
  * This is the only task that reads the IMU; other tasks use imu_get_latest().
  *

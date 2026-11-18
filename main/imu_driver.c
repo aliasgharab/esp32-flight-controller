@@ -120,7 +120,8 @@ fail:
     return err;
 }
 
-esp_err_t imu_read(imu_data_t *data){
+/** @brief Burst-read the 14-byte accel/temp/gyro block and scale to g and deg/s. */
+static esp_err_t imu_read(imu_data_t *data){
     if (data == NULL || dev_handle == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -148,40 +149,6 @@ esp_err_t imu_read(imu_data_t *data){
     return ESP_OK;
 }
 
-esp_err_t imu_update_attitude(const imu_data_t *data, float dt_seconds, imu_attitude_t *attitude)
-{
-    if (data == NULL || attitude == NULL || dt_seconds <= 0.0f || dt_seconds > 0.2f) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    const float radians_to_degrees = 57.2957795f;
-    float accel_pitch = atan2f(-data->accel_x,
-                               sqrtf(data->accel_y * data->accel_y + data->accel_z * data->accel_z))
-                        * radians_to_degrees;
-    float accel_roll = atan2f(data->accel_y, data->accel_z) * radians_to_degrees;
-
-    if (!attitude->initialized) {
-        attitude->pitch_deg = accel_pitch;
-        attitude->roll_deg = accel_roll;
-        attitude->yaw_deg = 0.0f;
-        attitude->initialized = true;
-        return ESP_OK;
-    }
-
-    const float gyro_weight = 0.98f;
-    attitude->pitch_deg = gyro_weight * (attitude->pitch_deg + data->gyro_y * dt_seconds)
-                          + (1.0f - gyro_weight) * accel_pitch;
-    attitude->roll_deg = gyro_weight * (attitude->roll_deg + data->gyro_x * dt_seconds)
-                         + (1.0f - gyro_weight) * accel_roll;
-    attitude->yaw_deg += data->gyro_z * dt_seconds;
-    if (attitude->yaw_deg > 180.0f) {
-        attitude->yaw_deg -= 360.0f;
-    } else if (attitude->yaw_deg <= -180.0f) {
-        attitude->yaw_deg += 360.0f;
-    }
-    return ESP_OK;
-}
-
 bool imu_get_latest(imu_sample_t *sample)
 {
     return sample != NULL && sample_mailbox != NULL &&
@@ -193,15 +160,53 @@ void imu_set_notify_task(TaskHandle_t task)
     notify_task = task;
 }
 
+/**
+ * @brief Average 1 s of gyro readings at rest; restart whenever the board moves
+ *
+ * shortcut: "moving" means any axis beyond 10 deg/s, which assumes the chip's
+ * own bias is smaller; raise it if calibration never finishes.
+ */
+static void calibrate_gyro_bias(float bias[3], TickType_t *last_wake)
+{
+    float sum[3] = {0};
+    int still = 0;
+    while (still < 100) {
+        imu_data_t d;
+        bool ok = imu_read(&d) == ESP_OK;
+        if (ok && fabsf(d.gyro_x) < 10.0f && fabsf(d.gyro_y) < 10.0f && fabsf(d.gyro_z) < 10.0f) {
+            sum[0] += d.gyro_x;
+            sum[1] += d.gyro_y;
+            sum[2] += d.gyro_z;
+            still++;
+        } else {
+            if (still > 0) {
+                ESP_LOGW(TAG, "Gyro calibration restarted: %s", ok ? "board moved" : "read failed");
+            }
+            sum[0] = sum[1] = sum[2] = 0.0f;
+            still = 0;
+        }
+        vTaskDelayUntil(last_wake, pdMS_TO_TICKS(10));
+    }
+    for (int axis = 0; axis < 3; axis++) {
+        bias[axis] = sum[axis] / still;
+    }
+    ESP_LOGI(TAG, "Gyro bias %.2f %.2f %.2f deg/s", bias[0], bias[1], bias[2]);
+}
+
 void imu_task(void *pvParameters){
     (void)pvParameters;
     imu_sample_t sample = {0};
-    int64_t previous_sample_us = esp_timer_get_time();
     uint32_t sample_count = 0;
     TickType_t last_wake = xTaskGetTickCount();
+    float gyro_bias[3];
+    calibrate_gyro_bias(gyro_bias, &last_wake);
+    int64_t previous_sample_us = esp_timer_get_time();
 
     for (;;) {
         esp_err_t err = imu_read(&sample.data);
+        sample.data.gyro_x -= gyro_bias[0];
+        sample.data.gyro_y -= gyro_bias[1];
+        sample.data.gyro_z -= gyro_bias[2];
         int64_t now_us = esp_timer_get_time();
         float dt_seconds = (float)(now_us - previous_sample_us) / 1000000.0f;
         previous_sample_us = now_us;

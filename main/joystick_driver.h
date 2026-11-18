@@ -56,14 +56,6 @@ typedef struct {
 void joystick_init(void);
 
 /**
- * @brief Read and average the joystick axes, returning raw and calibrated values
- *
- * @param[out] data  Averaged raw samples, calibrated mV, and active-low switch state
- * @return ESP_OK on success, ESP_ERR_INVALID_ARG for NULL, or an ADC/calibration error
- */
-esp_err_t joystick_read(joystick_data_t *data);
-
-/**
  * @brief Copy the most recent reading published by joystick_task
  *
  * @param[out] data  Latest published reading

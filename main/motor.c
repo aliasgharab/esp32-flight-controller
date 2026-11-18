@@ -13,7 +13,7 @@
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "esp_check.h"
-#include <math.h>
+#include "flight_math.h"
 
 static const char *TAG = "MOTOR";
 
@@ -52,10 +52,8 @@ esp_err_t motor_init(void)
 
 void motor_set(float percent)
 {
-    percent = fminf(fmaxf(percent, -100.0f), 100.0f);
     gpio_set_level(MOTOR_IN1, percent > 0.0f);
     gpio_set_level(MOTOR_IN2, percent < 0.0f);
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0,
-                  (uint32_t)(fabsf(percent) * MOTOR_DUTY_MAX / 100.0f));
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, motor_duty(percent, MOTOR_DUTY_MAX));
     ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
 }

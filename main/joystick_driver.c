@@ -17,6 +17,7 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "esp_log.h"
+#include "flight_math.h"
 
 /** @brief ESP_LOG tag for this module */
 static const char *TAG = "JOYSTICK";
@@ -40,34 +41,10 @@ static int center_vry;
 /** @brief Length-1 queue holding the newest reading; written with xQueueOverwrite(). */
 static QueueHandle_t reading_mailbox;
 
+static esp_err_t joystick_read(joystick_data_t *data);
+
 /** @brief Full ADC count for ADC_BITWIDTH_DEFAULT (12-bit) */
 #define ADC_RAW_MAX 4095
-
-/**
- * @brief Map a raw reading to -100..100 around a center, scaling each side separately
- *
- * The center is rarely exactly mid-scale, so each direction uses its own span.
- */
-static int raw_to_percent(int raw, int center)
-{
-    int percent;
-    if (raw >= center) {
-        int span = ADC_RAW_MAX - center;
-        percent = span > 0 ? (raw - center) * 100 / span : 0;
-    } else {
-        percent = center > 0 ? (raw - center) * 100 / center : 0;
-    }
-
-    if (percent > 100) {
-        percent = 100;
-    } else if (percent < -100) {
-        percent = -100;
-    }
-    if (percent > -JOYSTICK_DEADBAND_PERCENT && percent < JOYSTICK_DEADBAND_PERCENT) {
-        percent = 0;
-    }
-    return percent;
-}
 
 //Quick reference: configures ADC1 oneshot channels and line-fitting calibration.
 void joystick_init(void)
@@ -117,7 +94,8 @@ void joystick_init(void)
     ESP_LOGI(TAG, "Center captured: X %d raw, Y %d raw", center_vrx, center_vry);
 }
 
-esp_err_t joystick_read(joystick_data_t *data)
+/** @brief Average SAMPLE_MAX reads per axis; fill raw, mV, percent, and switch state. */
+static esp_err_t joystick_read(joystick_data_t *data)
 {
     if (data == NULL) {
         return ESP_ERR_INVALID_ARG;
@@ -151,8 +129,8 @@ esp_err_t joystick_read(joystick_data_t *data)
         return err;
     }
 
-    data->x_percent = raw_to_percent(data->vrx, center_vrx);
-    data->y_percent = raw_to_percent(data->vry, center_vry);
+    data->x_percent = stick_percent(data->vrx, center_vrx, ADC_RAW_MAX, JOYSTICK_DEADBAND_PERCENT);
+    data->y_percent = stick_percent(data->vry, center_vry, ADC_RAW_MAX, JOYSTICK_DEADBAND_PERCENT);
     data->sw_state = gpio_get_level(JOYSTICK_SW) == 0;
     return ESP_OK;
 }
