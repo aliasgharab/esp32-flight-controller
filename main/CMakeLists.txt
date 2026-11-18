@@ -1,0 +1,10 @@
+idf_component_register(SRCS "main.c"
+                            "gpio_driver.c"
+                            "joystick_driver.c"
+                            "i2c_driver.c"
+                            "imu_driver.c"
+                            "display.c"
+                            "pid.c"
+                            "motor.c"
+                        INCLUDE_DIRS "."
+                        )

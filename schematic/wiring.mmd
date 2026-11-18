@@ -1,0 +1,27 @@
+flowchart LR
+    ESP["ESP32-WROVER"]
+    IMU["MPU-6050<br/>@0x68"]
+    OLED["SSD1306 OLED<br/>@0x3C"]
+    JOY["Joystick<br/>(powered from 3V3)"]
+    ARM(["ARM button"])
+    LA["220R + red LED<br/>ARM"]
+    LM["220R + green LED<br/>MODE"]
+    BZ["Active buzzer"]
+    DRV["L293D<br/>VCC1/VCC2 = 5V"]
+    MOT(("DC motor"))
+
+    ESP -- "IO23 SDA" --- IMU
+    ESP -- "IO22 SCL" --- IMU
+    ESP -- "IO23 SDA" --- OLED
+    ESP -- "IO22 SCL" --- OLED
+    JOY -- "VRx → IO32 (ADC1_4)" --> ESP
+    JOY -- "VRy → IO33 (ADC1_5)" --> ESP
+    JOY -- "SW → IO25 (mode, active-low)" --> ESP
+    ARM -- "IO21 (active-low)" --> ESP
+    ESP -- "IO14" --> LA
+    ESP -- "IO12" --> LM
+    ESP -- "IO15" --> BZ
+    ESP -- "IO26 PWM → EN1" --> DRV
+    ESP -- "IO27 → IN1" --> DRV
+    ESP -- "IO13 → IN2" --> DRV
+    DRV -- "OUT1 / OUT2" --> MOT

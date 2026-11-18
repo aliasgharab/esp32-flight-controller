@@ -1,0 +1,6 @@
+{
+    "idf.currentSetup": "/home/aaab/.espressif/v6.0.1/esp-idf",
+    "clangd.arguments": [
+        "--query-driver=/home/aaab/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/xtensa-esp32-elf-gcc"
+    ]
+}
