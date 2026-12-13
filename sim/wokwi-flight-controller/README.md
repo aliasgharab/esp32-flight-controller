@@ -1,10 +1,9 @@
 # Wokwi simulation — ESP32 Flight Controller
 
 This firmware rebuilt in [Wokwi](https://wokwi.com) (diagram validated
-with `wokwi-cli lint`, run live in the browser simulator — evidence in
-[reaction-time-tester/docs/TEST-REPORT.md](https://github.com/aliasgharab/reaction-time-tester/blob/main/docs/TEST-REPORT.md),
-§5; a mirror of this circuit lives in that repo under
-`sim/wokwi-flight-controller/`).
+with `wokwi-cli lint` v0.29.1, run live in the browser simulator on
+13 Dec 2026 — boot detections, arming, and PID response summarised below
+and in the "Add Wokwi simulation circuit" commit).
 
 ![Boot in Wokwi: OLED shows attitude, MANUAL DISARMED](simulation-boot-oled.png)
 ![Armed, full stick: PID responds, motor −100](simulation-armed-pid.png)
@@ -47,9 +46,8 @@ deflection → ∓30° roll setpoint), which is what the live test recorded:
 
 ## Run it
 
-1. `idf.py build && idf.py uf2` in the repo root
-   (or take `flight-controller-wokwi.uf2` from the v1.0.0 release of
-   [reaction-time-tester](https://github.com/aliasgharab/reaction-time-tester/releases/tag/v1.0.0)).
+1. `idf.py build && idf.py uf2` in the repo root (produces
+   `build/uf2.bin` for the online simulator).
 2. At [wokwi.com/projects/new/esp32](https://wokwi.com/projects/new/esp32),
    replace `diagram.json` with this folder's, then
    F1 → **Upload Firmware and Start Simulation…** → pick the UF2.
