@@ -144,3 +144,18 @@ idf.py -p /dev/ttyUSB0 flash monitor
 **Tips:**
 - Find your port: `ls /dev/ttyUSB* /dev/ttyACM* 2>/dev/null`
 - Stop monitor: **Ctrl+]**
+
+-----
+
+## Wokwi simulation
+
+A Wokwi replica of this prototype lives in `sim/wokwi-flight-controller/`
+(diagram.json + wokwi.toml + run screenshots): MPU-6050 and SSD1306 on the
+shared I2C bus (GPIO23/22), joystick (32/33/25), ARM button (21) and MODE
+via joystick switch, ARM/MODE LEDs (14/12), buzzer (15). The L293D + DC
+motor are shown as PWM/FWD/REV indicator LEDs on GPIO26/27/13 because
+Wokwi has no L293D/DC-motor part. Build with `idf.py build && idf.py uf2`,
+then upload the UF2 at wokwi.com/projects/new/esp32 with this diagram —
+buttonexpect IMU `WHO_AM_I 0x68` and SSD1306 `0x3C` detections at boot.
+Note Wokwi's joystick is mirrored (sim-right reads −100% X). Details and
+live-test evidence: `sim/wokwi-flight-controller/README.md`.
