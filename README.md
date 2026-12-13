@@ -10,14 +10,22 @@ Tasks: `pid_task` (4), `imu_task` (3), `button_task` (2), `joystick_task`
 (1), `display_task` (1, only if the OLED probes OK). Modes: MANUAL passes
 stick X to the motor; STABILIZE commands roll/pitch angles from the stick
 (±30° at full deflection) and shows the roll PID output. The motor is forced
-to 0 when disarmed or when the IMU is silent for 50 ms. The OLED shows
+to 0 when disarmed or when the IMU is silent for 50 ms. `pid_task` is on the
+1 s task watchdog (panic → reboot, comes up disarmed), and `imu_task`
+calibrates gyro bias from 1 s of still samples at boot. The OLED shows
 pitch/roll/yaw, PID outputs, stick + motor command, and mode/arm/IMU
 status. Yaw is gyro-integrated and drifts — no magnetometer yet.
 
-Status: firmware complete and verified live in the Wokwi simulator
-(13 Dec 2026, see below); not yet run on real hardware. Open: flash and
-verify motor direction/mode button on the bench, tune PID gains, calibrate
-IMU level offsets.
+Status: firmware complete; flashed on the bench 17 Nov 2026 (boots clean,
+MPU-6500 detected, 100 Hz loop) and verified live in the Wokwi simulator
+(13 Dec 2026, see below). Watchdog/gyro-bias/host-test work merged into
+main 13 Dec 2026: PID gains Kp 4 / Ki 0.1 / Kd 1.25 sim-tuned (5.6%
+overshoot, 1.2 s settle in `tests/`). Open: joystick is powered from 5 V on
+the bench (centre reads ~2.53 V — move to 3V3), OLED not detected on the
+bench at 0x3C/0x3D (check wiring on IO22/23), interactive bench check of
+arm/mode buttons and motor direction, tune PID on a hinged rig (the bench
+motor does not move the IMU), IMU level trim (roll reads −4.5° at rest),
+magnetometer for absolute yaw.
 
 ## Wiring
 
